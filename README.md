@@ -5,8 +5,18 @@
 <h1 align="center">Usage Tracker for BB</h1>
 
 <p align="center">
-  Codex, Claude Code, Cursor, Grok, OpenCode, and Antigravity limits in BB's sidebar footer.
+  Codex, Claude Code, Cursor, Grok, OpenCode, Antigravity, and GLM limits in BB's sidebar footer.
 </p>
+
+> **Fork note.** This is a local fork of
+> [MateoCerquetella/bb-plugins](https://github.com/MateoCerquetella/bb-plugins)
+> `usage-tracker` v0.1.8 with one addition: a **GLM Coding Plan** provider.
+> It reads the `zai-coding-plan` key from `~/.local/share/opencode/auth.json`
+> and queries the Z.AI quota endpoint (`/api/monitor/usage/quota/limit`)
+> every 5 minutes, showing the plan tier (for example "GLM Coding Pro"),
+> the 5-hour and weekly token limits, and monthly MCP tool usage.
+> Toggle it under **Settings → Plugins → Usage Tracker → Enable GLM**.
+
 
 <p align="center">
   <img src="https://img.shields.io/badge/BB-%E2%89%A5%200.38-7c3aed?style=flat-square" alt="BB 0.38 or newer" />
