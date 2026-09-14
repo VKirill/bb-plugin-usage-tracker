@@ -191,6 +191,7 @@ function emptyProvider(providerId: SidebarProviderId): ProviderUsage {
     cursor: "Cursor",
     openCode: "OpenCode",
     antigravity: "Antigravity",
+    glm: "GLM",
     grok: "Grok",
   };
   return {

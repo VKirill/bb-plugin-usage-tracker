@@ -49,6 +49,12 @@ const PROVIDER_MARKS: Readonly<Record<SidebarProviderId | "grok", ProviderMark>>
     viewBox: "0 0 16 16",
     path: "M14.1452 14.6818C14.9937 15.3182 16.2664 14.894 15.0997 13.7273C11.5998 10.3333 12.3421 1 7.99366 1C3.64518 1 4.3876 10.3333 0.887603 13.7273C-0.385123 15 0.993664 15.3182 1.84215 14.6818C5.13002 12.4545 4.9179 8.5303 7.99366 8.5303C11.0694 8.5303 10.8573 12.4545 14.1452 14.6818Z",
   },
+  glm: {
+    title: "GLM (Z.ai)",
+    viewBox: "0 0 24 24",
+    fillRule: "evenodd",
+    path: "M4.5 3h15L11.4 13.2H19.5v2.4H7.2L15.3 5.4H4.5V3Zm3 15.6h12v2.4H7.5v-2.4Z",
+  },
 };
 
 export function providerMark(providerId: SidebarProviderId | "grok"): ProviderMark {

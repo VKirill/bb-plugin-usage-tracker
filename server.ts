@@ -6,6 +6,7 @@ import {
 } from "./lib/codex-reset-credits.ts";
 import { loadUsageSnapshot } from "./lib/load-usage.ts";
 import { getCachedAntigravityUsage } from "./lib/antigravity-probe.ts";
+import { getCachedGlmUsage } from "./lib/glm-probe.ts";
 import {
   createResetActionGate,
   type ResetPrepareResult,
@@ -174,6 +175,13 @@ export default function plugin(bb: BbPluginApi) {
       description: "Show Google Antigravity usage in the sidebar footer.",
       default: true,
     },
+    enableGlm: {
+      type: "boolean",
+      label: "Enable GLM",
+      description:
+        "Show GLM Coding Plan usage and tier in the sidebar footer (uses the zai-coding-plan key from opencode auth).",
+      default: true,
+    },
     compactLimit: {
       type: "select",
       label: "Compact limit",
@@ -200,12 +208,15 @@ export default function plugin(bb: BbPluginApi) {
     async getUsage({ threadId }) {
       const snapshot = await loadUsageSnapshot(bb.sdk, threadId);
       const preferences = await settings.get();
-      const providers = preferences.enableAntigravity
-        ? [
-            ...snapshot.providers.filter((provider) => provider.id !== "antigravity"),
-            getCachedAntigravityUsage(),
-          ]
-        : snapshot.providers.filter((provider) => provider.id !== "antigravity");
+      const withoutProbed = snapshot.providers.filter(
+        (provider) =>
+          provider.id !== "antigravity" && provider.id !== "glm",
+      );
+      const providers = [
+        ...withoutProbed,
+        ...(preferences.enableAntigravity ? [getCachedAntigravityUsage()] : []),
+        ...(preferences.enableGlm ? [getCachedGlmUsage()] : []),
+      ];
       const codexIsAvailable = snapshot.providers.some(
         (provider) => provider.id === "codex" && provider.status === "ok",
       );

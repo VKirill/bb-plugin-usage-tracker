@@ -5,6 +5,7 @@ export const PROVIDER_IDS = [
   "grok",
   "openCode",
   "antigravity",
+  "glm",
 ] as const;
 
 export type ProviderId = (typeof PROVIDER_IDS)[number];
@@ -152,6 +153,8 @@ const PROVIDERS: readonly ProviderDefinition[] = [
     name: "OpenCode",
     loginCommand: "opencode auth login",
   },
+  // "glm" is deliberately absent from PROVIDERS: bb core never reports it.
+  // The GLM Coding Plan usage arrives from the local glm-probe (see glm-probe.ts).
 ];
 
 export const REQUEST_ERROR_MESSAGE =

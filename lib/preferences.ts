@@ -4,6 +4,7 @@ export const SIDEBAR_PROVIDER_IDS = [
   "cursor",
   "openCode",
   "antigravity",
+  "glm",
 ] as const;
 export const COMPACT_LIMIT_OPTIONS = ["Weekly", "Five-hour"] as const;
 
@@ -23,12 +24,18 @@ export interface UsageTrackerPreferences {
   enableGrok?: boolean;
   enableOpenCode: boolean;
   enableAntigravity?: boolean;
+  enableGlm?: boolean;
   compactLimit: CompactLimitOption;
 }
 
 type ProviderPreferenceKey = keyof Pick<
   UsageTrackerPreferences,
-  "enableClaudeCode" | "enableCodex" | "enableCursor" | "enableOpenCode" | "enableAntigravity"
+  | "enableClaudeCode"
+  | "enableCodex"
+  | "enableCursor"
+  | "enableOpenCode"
+  | "enableAntigravity"
+  | "enableGlm"
 >;
 
 const PROVIDER_PREFERENCE_KEYS: Readonly<
@@ -39,12 +46,19 @@ const PROVIDER_PREFERENCE_KEYS: Readonly<
   cursor: "enableCursor",
   openCode: "enableOpenCode",
   antigravity: "enableAntigravity",
+  glm: "enableGlm",
 };
 
 export function enabledSidebarProviderIds(
   preferences: Pick<
     UsageTrackerPreferences,
-    "enableClaudeCode" | "enableCodex" | "enableGrok" | "enableOpenCode" | "enableAntigravity"
+    | "enableClaudeCode"
+    | "enableCodex"
+    | "enableCursor"
+    | "enableGrok"
+    | "enableOpenCode"
+    | "enableAntigravity"
+    | "enableGlm"
   >,
 ): SidebarProviderId[] {
   return SIDEBAR_PROVIDER_IDS.filter(
