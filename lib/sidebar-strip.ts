@@ -572,6 +572,7 @@ function detailsCard(
   windows.setAttribute("aria-label", `${provider.name} usage windows`);
   if (hasPooledAccounts) {
     windows.dataset.hasFiveHour = "true";
+    windows.dataset.pooled = "true";
     for (const acc of provider.accounts!) {
       const group = element("div", "usage-tracker-sidebar__account-group");
       const accHeader = element("div", "usage-tracker-sidebar__account-header");
@@ -583,11 +584,12 @@ function detailsCard(
           element("span", "usage-tracker-sidebar__pooled-next", "next"),
         );
       }
-      group.append(
-        accHeader,
+      const pairGrid = element("div", "usage-tracker-sidebar__account-windows");
+      pairGrid.append(
         detailWindowRow("5-hour limit", acc.fiveHour),
         detailWindowRow("Weekly limit", acc.weekly),
       );
+      group.append(accHeader, pairGrid);
       windows.append(group);
     }
   } else {
