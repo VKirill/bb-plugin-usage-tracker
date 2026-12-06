@@ -72,6 +72,16 @@ export interface UsageWindow {
 
 export type UsageLevel = "normal" | "warning" | "critical";
 
+export interface PooledAccountUsage {
+  id: string;
+  label: string;
+  enabled: boolean;
+  isNextInRotation: boolean;
+  assignedThreads: number;
+  fiveHour: UsageWindow | null;
+  weekly: UsageWindow | null;
+}
+
 export interface ProviderUsage {
   id: ProviderId;
   name: string;
@@ -81,6 +91,7 @@ export interface ProviderUsage {
   message: string | null;
   windows: UsageWindow[];
   resetCredits?: UsageResetCredits | null;
+  accounts?: PooledAccountUsage[];
 }
 
 export interface UsageSnapshot {

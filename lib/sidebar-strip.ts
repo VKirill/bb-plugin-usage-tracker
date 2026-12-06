@@ -632,6 +632,85 @@ function overviewCard(
   list.setAttribute("aria-label", "Provider usage");
   for (const item of items) {
     const providerId = item.provider.id as SidebarProviderId;
+    const pooledAccounts = item.provider.accounts;
+    const hasPooledAccounts =
+      Array.isArray(pooledAccounts) && pooledAccounts.length > 0;
+
+    if (hasPooledAccounts) {
+      const row = element(
+        "button",
+        "usage-tracker-sidebar__overview-provider usage-tracker-sidebar__overview-provider--pooled",
+      );
+      row.type = "button";
+      row.dataset.provider = providerId;
+      row.dataset.status = item.provider.status;
+      row.dataset.level = usageLevel(item.selection.window?.usedPercent ?? null);
+      row.setAttribute("aria-haspopup", "dialog");
+      row.setAttribute("aria-controls", detailsId(providerId));
+      row.setAttribute(
+        "aria-label",
+        `${item.provider.name}: ${pooledAccounts.length} accounts`,
+      );
+
+      const topLine = element("div", "usage-tracker-sidebar__pooled-header");
+      const providerMarkEl = element("span", "usage-tracker-sidebar__details-mark");
+      providerMarkEl.dataset.provider = providerId;
+      providerMarkEl.append(providerGlyph(providerId));
+      const name = element(
+        "span",
+        "usage-tracker-sidebar__overview-name",
+        item.provider.name,
+      );
+      const badge = element(
+        "span",
+        "usage-tracker-sidebar__pooled-count",
+        `${pooledAccounts.length} acc`,
+      );
+      topLine.append(providerMarkEl, name, badge);
+
+      const accountsWrap = element("div", "usage-tracker-sidebar__pooled-accounts");
+      for (const acc of pooledAccounts) {
+        const accBlock = element("div", "usage-tracker-sidebar__pooled-account");
+        const accHead = element("div", "usage-tracker-sidebar__pooled-account-head");
+        accHead.append(
+          element("span", "usage-tracker-sidebar__pooled-account-name", acc.label),
+        );
+        if (acc.isNextInRotation) {
+          accHead.append(
+            element("span", "usage-tracker-sidebar__pooled-next", "next"),
+          );
+        }
+
+        const metrics = element("div", "usage-tracker-sidebar__pooled-metrics");
+
+        const renderMetric = (tag: string, win: UsageWindow | null) => {
+          const cell = element("div", "usage-tracker-sidebar__pooled-metric");
+          cell.dataset.level = usageLevel(win?.usedPercent ?? null);
+          const pct =
+            win === null ? "—%" : `${formatUsedPercent(win.usedPercent)}%`;
+          cell.append(
+            element("span", "usage-tracker-sidebar__pooled-tag", tag),
+            progressRail(win),
+            element("span", "usage-tracker-sidebar__pooled-pct", pct),
+          );
+          return cell;
+        };
+
+        metrics.append(
+          renderMetric("5h", acc.fiveHour),
+          renderMetric("wk", acc.weekly),
+        );
+
+        accBlock.append(accHead, metrics);
+        accountsWrap.append(accBlock);
+      }
+
+      row.append(topLine, accountsWrap);
+      row.addEventListener("click", () => onSelect(providerId));
+      list.append(row);
+      continue;
+    }
+
     const row = element("button", "usage-tracker-sidebar__overview-provider");
     row.type = "button";
     row.dataset.provider = providerId;
@@ -737,7 +816,7 @@ export function mountSidebarUsageStrip(signal: AbortSignal): () => void {
     );
     refresh.title = lastError ?? "Refresh agent usage";
     refresh.append(refreshGlyph());
-    refresh.addEventListener("click", () => void load());
+    refresh.addEventListener("click", () => void load(true));
     return refresh;
   };
 
@@ -1118,7 +1197,7 @@ export function mountSidebarUsageStrip(signal: AbortSignal): () => void {
     });
   };
 
-  const load = async (): Promise<void> => {
+  const load = async (forceRefresh = false): Promise<void> => {
     if (isLoading || disposed) return;
     isLoading = true;
     lastError = null;
@@ -1133,7 +1212,10 @@ export function mountSidebarUsageStrip(signal: AbortSignal): () => void {
         {
           method: "POST",
           headers: { "content-type": "application/json" },
-          body: JSON.stringify({ threadId: null }),
+          body: JSON.stringify({
+            threadId: null,
+            ...(forceRefresh ? { refresh: true } : {}),
+          }),
           credentials: "same-origin",
           signal: requestController.signal,
         },

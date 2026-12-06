@@ -6,6 +6,11 @@ import {
 } from "./lib/codex-reset-credits.ts";
 import { loadUsageSnapshot } from "./lib/load-usage.ts";
 import { getCachedAntigravityUsage } from "./lib/antigravity-probe.ts";
+import {
+  buildPooledAntigravityProvider,
+  pooledAccountUsageSchema,
+  usageTrackerHostContract,
+} from "./lib/antigravity-pool-probe.ts";
 import { getCachedGlmUsage } from "./lib/glm-probe.ts";
 import {
   createResetActionGate,
@@ -65,6 +70,7 @@ const providerSchema = z
     message: z.string().nullable(),
     windows: z.array(usageWindowSchema),
     resetCredits: resetCreditsSchema.nullable().optional(),
+    accounts: z.array(pooledAccountUsageSchema).optional(),
   })
   .strict();
 
@@ -106,7 +112,10 @@ export const usageRpcContract = defineRpcContract({
   },
   getUsage: {
     input: z
-      .object({ threadId: z.string().trim().min(1).nullable() })
+      .object({
+        threadId: z.string().trim().min(1).nullable(),
+        refresh: z.boolean().optional(),
+      })
       .strict(),
     output: z
       .object({
@@ -194,8 +203,55 @@ export default function plugin(bb: BbPluginApi) {
   const resetGate = createResetActionGate(
     consumeCodexRateLimitResetCredit,
   );
+  const hostClient = bb.hosts.experimental_client({
+    contract: usageTrackerHostContract,
+  });
 
   let lastKnownCodexResetCount: number | null = null;
+
+  async function loadAntigravityUsage(refresh: boolean) {
+    try {
+      const hosts = await bb.sdk.hosts.list();
+      const connected = hosts.filter((h) => h.status === "connected");
+      const results = await Promise.all(
+        connected.map(async (h) => {
+          try {
+            const timeout = new Promise<null>((resolve) =>
+              setTimeout(() => resolve(null), 6000),
+            );
+            const res = await Promise.race([
+              hostClient.call(
+                "getAntigravityPoolUsage",
+                { ...(refresh ? { refresh: true } : {}) },
+                { hostId: h.id },
+              ),
+              timeout,
+            ]);
+            return res && res.found && res.accounts.length > 0 ? res : null;
+          } catch {
+            return null;
+          }
+        }),
+      );
+      const valid = results.filter((r): r is NonNullable<typeof r> => r !== null);
+      if (valid.length > 0) {
+        valid.sort((a, b) => {
+          if (b.accounts.length !== a.accounts.length) {
+            return b.accounts.length - a.accounts.length;
+          }
+          const aHasBoth = a.accounts.some((acc) => acc.fiveHour !== null && acc.weekly !== null) ? 1 : 0;
+          const bHasBoth = b.accounts.some((acc) => acc.fiveHour !== null && acc.weekly !== null) ? 1 : 0;
+          if (bHasBoth !== aHasBoth) return bHasBoth - aHasBoth;
+          return (b.hostPlatform === "darwin" ? 1 : 0) - (a.hostPlatform === "darwin" ? 1 : 0);
+        });
+        const best = valid[0]!;
+        return buildPooledAntigravityProvider(best.accounts, best.windows);
+      }
+    } catch {
+      // Fall back to local single-account agy probe below.
+    }
+    return getCachedAntigravityUsage();
+  }
 
   bb.rpc.register(usageRpcContract, {
     async getPreferences() {
@@ -205,16 +261,21 @@ export default function plugin(bb: BbPluginApi) {
         compactLimit: normalizeCompactLimitOption(preferences.compactLimit),
       };
     },
-    async getUsage({ threadId }) {
-      const snapshot = await loadUsageSnapshot(bb.sdk, threadId);
-      const preferences = await settings.get();
+    async getUsage({ threadId, refresh }) {
+      const [snapshot, preferences] = await Promise.all([
+        loadUsageSnapshot(bb.sdk, threadId),
+        settings.get(),
+      ]);
       const withoutProbed = snapshot.providers.filter(
         (provider) =>
           provider.id !== "antigravity" && provider.id !== "glm",
       );
+      const antigravityProvider = preferences.enableAntigravity
+        ? await loadAntigravityUsage(Boolean(refresh))
+        : null;
       const providers = [
         ...withoutProbed,
-        ...(preferences.enableAntigravity ? [getCachedAntigravityUsage()] : []),
+        ...(antigravityProvider ? [antigravityProvider] : []),
         ...(preferences.enableGlm ? [getCachedGlmUsage()] : []),
       ];
       const codexIsAvailable = snapshot.providers.some(

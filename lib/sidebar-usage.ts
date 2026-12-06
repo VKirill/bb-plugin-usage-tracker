@@ -267,6 +267,9 @@ export function mergeLastKnownWindows(
   current: ProviderUsage,
   previous: ProviderUsage | undefined,
 ): ProviderUsage {
+  if (Array.isArray(current.accounts) && current.accounts.length > 0) {
+    return current;
+  }
   if (previous === undefined || previous.windows.length === 0) return current;
 
   const currentPair = sidebarUsageWindows(current);
