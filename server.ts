@@ -13,6 +13,10 @@ import {
 } from "./lib/antigravity-pool-probe.ts";
 import { getCachedGlmUsage } from "./lib/glm-probe.ts";
 import {
+  buildMuseUnavailableProvider,
+  buildPooledMuseProvider,
+} from "./lib/muse-pool-probe.ts";
+import {
   createResetActionGate,
   type ResetPrepareResult,
 } from "./lib/reset-action-gate.ts";
@@ -184,6 +188,12 @@ export default function plugin(bb: BbPluginApi) {
       description: "Show Google Antigravity usage in the sidebar footer.",
       default: true,
     },
+    enableMuse: {
+      type: "boolean",
+      label: "Enable Muse",
+      description: "Show Meta Muse account pool usage in the sidebar footer.",
+      default: true,
+    },
     enableGlm: {
       type: "boolean",
       label: "Enable GLM",
@@ -253,6 +263,50 @@ export default function plugin(bb: BbPluginApi) {
     return getCachedAntigravityUsage();
   }
 
+  async function loadMuseUsage(refresh: boolean) {
+    try {
+      const hosts = await bb.sdk.hosts.list();
+      const connected = hosts.filter((h) => h.status === "connected");
+      const results = await Promise.all(
+        connected.map(async (h) => {
+          try {
+            const timeout = new Promise<null>((resolve) =>
+              setTimeout(() => resolve(null), 15_000),
+            );
+            const res = await Promise.race([
+              hostClient.call(
+                "getMusePoolUsage",
+                { ...(refresh ? { refresh: true } : {}) },
+                { hostId: h.id },
+              ),
+              timeout,
+            ]);
+            return res && res.found && res.accounts.length > 0 ? res : null;
+          } catch {
+            return null;
+          }
+        }),
+      );
+      const valid = results.filter((r): r is NonNullable<typeof r> => r !== null);
+      if (valid.length > 0) {
+        valid.sort((a, b) => {
+          if (b.accounts.length !== a.accounts.length) {
+            return b.accounts.length - a.accounts.length;
+          }
+          const aWithQuota = a.accounts.filter((acc) => acc.weekly !== null).length;
+          const bWithQuota = b.accounts.filter((acc) => acc.weekly !== null).length;
+          if (bWithQuota !== aWithQuota) return bWithQuota - aWithQuota;
+          return (b.hostPlatform === "darwin" ? 1 : 0) - (a.hostPlatform === "darwin" ? 1 : 0);
+        });
+        const best = valid[0]!;
+        return buildPooledMuseProvider(best.accounts, best.windows);
+      }
+    } catch {
+      // Fall through to unavailable placeholder below.
+    }
+    return buildMuseUnavailableProvider("No signed-in Muse accounts found on connected hosts.");
+  }
+
   bb.rpc.register(usageRpcContract, {
     async getPreferences() {
       const preferences = await settings.get();
@@ -268,14 +322,22 @@ export default function plugin(bb: BbPluginApi) {
       ]);
       const withoutProbed = snapshot.providers.filter(
         (provider) =>
-          provider.id !== "antigravity" && provider.id !== "glm",
+          provider.id !== "antigravity" &&
+          provider.id !== "muse" &&
+          provider.id !== "glm",
       );
-      const antigravityProvider = preferences.enableAntigravity
-        ? await loadAntigravityUsage(Boolean(refresh))
-        : null;
+      const [antigravityProvider, museProvider] = await Promise.all([
+        preferences.enableAntigravity
+          ? loadAntigravityUsage(Boolean(refresh))
+          : Promise.resolve(null),
+        preferences.enableMuse
+          ? loadMuseUsage(Boolean(refresh))
+          : Promise.resolve(null),
+      ]);
       const providers = [
         ...withoutProbed,
         ...(antigravityProvider ? [antigravityProvider] : []),
+        ...(museProvider ? [museProvider] : []),
         ...(preferences.enableGlm ? [getCachedGlmUsage()] : []),
       ];
       const codexIsAvailable = snapshot.providers.some(

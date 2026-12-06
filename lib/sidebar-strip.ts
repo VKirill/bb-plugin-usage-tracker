@@ -191,6 +191,7 @@ function emptyProvider(providerId: SidebarProviderId): ProviderUsage {
     cursor: "Cursor",
     openCode: "OpenCode",
     antigravity: "Antigravity",
+    muse: "Muse",
     glm: "GLM",
     grok: "Grok",
   };
@@ -386,6 +387,7 @@ function progressRail(window: UsageWindow | null): HTMLSpanElement {
 function detailWindowRow(
   label: string,
   window: UsageWindow | null,
+  subtitle?: string,
 ): HTMLDivElement {
   const row = element("div", "usage-tracker-sidebar__window");
   row.dataset.level = usageLevel(window?.usedPercent ?? null);
@@ -403,7 +405,8 @@ function detailWindowRow(
     element(
       "span",
       "usage-tracker-sidebar__reset",
-      window === null ? "No limit reported" : formatResetTime(window.resetsAt),
+      subtitle ??
+        (window === null ? "No limit reported" : formatResetTime(window.resetsAt)),
     ),
   );
   return row;
@@ -585,10 +588,24 @@ function detailsCard(
         );
       }
       const pairGrid = element("div", "usage-tracker-sidebar__account-windows");
-      pairGrid.append(
-        detailWindowRow("5-hour limit", acc.fiveHour),
-        detailWindowRow("Weekly limit", acc.weekly),
-      );
+      if (provider.id === "muse") {
+        const extra = acc.extraTokens ?? null;
+        const extraSubtitle =
+          extra === null
+            ? "No extra tokens"
+            : extra.label.includes("left")
+              ? extra.label.replace(/^\d+%\s+used\s*\((.+)\)$/i, "$1")
+              : "Extra token pool";
+        pairGrid.append(
+          detailWindowRow("Weekly limit", acc.weekly),
+          detailWindowRow("Extra tokens", extra, extraSubtitle),
+        );
+      } else {
+        pairGrid.append(
+          detailWindowRow("5-hour limit", acc.fiveHour),
+          detailWindowRow("Weekly limit", acc.weekly),
+        );
+      }
       group.append(accHeader, pairGrid);
       windows.append(group);
     }

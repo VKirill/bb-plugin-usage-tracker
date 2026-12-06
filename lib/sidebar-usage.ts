@@ -146,7 +146,11 @@ export function sidebarUsageWindows(
 export function sidebarUsageDetailRows(
   provider: ProviderUsage,
 ): SidebarUsageDetailRow[] {
-  if (provider.id === "antigravity" || provider.id === "cursor") {
+  if (
+    provider.id === "antigravity" ||
+    provider.id === "muse" ||
+    provider.id === "cursor"
+  ) {
     return provider.windows.map((window) => ({ label: window.label, window }));
   }
   const pair = sidebarUsageWindows(provider);

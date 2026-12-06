@@ -5,6 +5,7 @@ export const PROVIDER_IDS = [
   "grok",
   "openCode",
   "antigravity",
+  "muse",
   "glm",
 ] as const;
 
@@ -80,6 +81,7 @@ export interface PooledAccountUsage {
   assignedThreads: number;
   fiveHour: UsageWindow | null;
   weekly: UsageWindow | null;
+  extraTokens?: UsageWindow | null;
 }
 
 export interface ProviderUsage {

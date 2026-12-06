@@ -1,8 +1,8 @@
 {
   "name": "bb-plugin-usage-tracker",
-  "version": "0.3.2",
+  "version": "0.3.3",
   "private": true,
-  "description": "Compact Codex, Claude, Cursor, Grok, OpenCode, Antigravity, and GLM usage limits in bb's sidebar footer.",
+  "description": "Compact Codex, Claude, Cursor, Grok, OpenCode, Antigravity, Muse, and GLM usage limits in bb's sidebar footer.",
   "license": "MIT",
   "author": "Mateo Cerquetella",
   "homepage": "https://github.com/MateoCerquetella/bb-plugins/tree/main/plugins/usage-tracker#readme",
@@ -34,7 +34,7 @@
   },
   "bb": {
     "name": "Usage Tracker",
-    "description": "Compact Codex, Claude, Cursor, Grok, OpenCode, Antigravity Pool (multi-account 5h/weekly), and GLM usage limits in the sidebar footer.",
+    "description": "Compact Codex, Claude, Cursor, Grok, OpenCode, Antigravity Pool, Muse Pool, and GLM usage limits in the sidebar footer.",
     "branding": {
       "icon": "./assets/icon.svg",
       "logo": {
