@@ -82,9 +82,43 @@ function isCodexProWithoutFiveHourLimit(
   );
 }
 
+function averagePooledWindow(
+  windows: readonly (UsageWindow | null)[],
+  label: string,
+): UsageWindow | null {
+  const valid = windows.filter((w): w is UsageWindow => w !== null);
+  if (valid.length === 0) return null;
+  const avg = valid.reduce((sum, w) => sum + w.usedPercent, 0) / valid.length;
+  const clamped = Math.min(100, Math.max(0, avg));
+  const earliestReset =
+    valid
+      .map((w) => w.resetsAt)
+      .filter((r): r is string => typeof r === "string" && r.length > 0)
+      .sort()[0] ?? null;
+  return {
+    label,
+    usedPercent: clamped,
+    barPercent: clamped,
+    resetsAt: earliestReset,
+    cost: null,
+  };
+}
+
 export function sidebarUsageWindows(
   provider: ProviderUsage,
 ): SidebarUsageWindows {
+  if (Array.isArray(provider.accounts) && provider.accounts.length > 0) {
+    return {
+      fiveHour: averagePooledWindow(
+        provider.accounts.map((a) => a.fiveHour),
+        "5-hour average",
+      ),
+      weekly: averagePooledWindow(
+        provider.accounts.map((a) => a.weekly),
+        "Weekly average",
+      ),
+    };
+  }
   if (provider.id === "cursor") {
     const planWindow =
       provider.windows.find((window) =>

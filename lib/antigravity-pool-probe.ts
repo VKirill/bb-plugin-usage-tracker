@@ -1,5 +1,6 @@
 import { execFile, execFileSync } from "node:child_process";
-import { existsSync, readFileSync } from "node:fs";
+import { randomUUID } from "node:crypto";
+import { existsSync, readFileSync, unlinkSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { defineRpcContract } from "@get-bb/plugin-sdk";
@@ -101,12 +102,16 @@ export function parseAgyUsageTsv(text: string): AgyPoolQuotaBucket[] {
   return buckets;
 }
 
-export function shortAccountLabel(account: Pick<RawAgyPoolAccount, "id" | "label">, index: number): string {
+export function resolveAccountDisplayLabel(
+  account: Pick<RawAgyPoolAccount, "id" | "label" | "email">,
+  detectedEmail: string | null,
+  index: number,
+): string {
+  const email = (detectedEmail || account.email || "").trim();
+  if (email && email.includes("@")) return email;
   const raw = (account.label || "").trim();
-  if (!raw || /основной аккаунт/i.test(raw)) {
-    return `Ultra ${index + 1}`;
-  }
-  return raw;
+  if (raw && !/основной аккаунт/i.test(raw)) return raw;
+  return `Account ${index + 1}`;
 }
 
 function isFiveHourText(text: string): boolean {
@@ -152,10 +157,10 @@ export function buildPooledAntigravityProvider(
 ): ProviderUsage {
   return {
     id: "antigravity",
-    name: accounts.length > 1 ? "Antigravity Pool" : "Antigravity",
+    name: "Antigravity",
     status: "ok",
     accountEmail: null,
-    planLabel: accounts.length > 1 ? `${accounts.length} Ultra accounts` : null,
+    planLabel: accounts.length > 1 ? `${accounts.length} accounts` : null,
     message: null,
     windows: [...windows],
     accounts: [...accounts],
@@ -165,6 +170,7 @@ export function buildPooledAntigravityProvider(
 export function normalizePoolStateToUsage(
   raw: RawAgyPoolFile,
   liveQuotasById: ReadonlyMap<string, AgyPoolQuotaBucket[]>,
+  emailsById: ReadonlyMap<string, string> = new Map(),
 ): { accounts: PooledAccountUsage[]; windows: UsageWindow[] } {
   const allAccounts = Array.isArray(raw.accounts) ? raw.accounts : [];
   const signedIn = allAccounts.filter((a) => a.status === "signed_in");
@@ -192,7 +198,7 @@ export function normalizePoolStateToUsage(
   const windows: UsageWindow[] = [];
 
   signedIn.forEach((acc, idx) => {
-    const label = shortAccountLabel(acc, idx);
+    const label = resolveAccountDisplayLabel(acc, emailsById.get(acc.id) ?? null, idx);
     const quotas = liveQuotasById.get(acc.id) ?? acc.quotas ?? [];
     const { fiveHour, weekly } = extractAccountQuotaPair(quotas, label);
 
@@ -240,12 +246,17 @@ function unlockSlotKeychain(slotHome: string): void {
   } catch {}
 }
 
+function extractEmailFromLogText(text: string): string | null {
+  const match = String(text || "").match(/[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/);
+  return match ? match[0].toLowerCase() : null;
+}
+
 function probeAccountLiveUsage(
   agyBin: string,
   poolDir: string,
   realHome: string,
   account: RawAgyPoolAccount,
-): Promise<AgyPoolQuotaBucket[] | null> {
+): Promise<{ buckets: AgyPoolQuotaBucket[] | null; email: string | null }> {
   const slotHome = account.useSystemHome
     ? realHome
     : path.join(poolDir, "accounts", account.id, "home");
@@ -264,14 +275,23 @@ function probeAccountLiveUsage(
     env.XDG_DATA_HOME = path.join(slotHome, ".local", "share");
   }
 
+  const tmpLog = path.join(os.tmpdir(), `agy-usage-probe-${process.pid}-${randomUUID().slice(0, 8)}.log`);
+
   return new Promise((resolve) => {
-    execFile(agyBin, ["usage"], { env, timeout: EXEC_TIMEOUT_MS }, (err, stdout) => {
+    execFile(agyBin, ["--log-file", tmpLog, "usage"], { env, timeout: EXEC_TIMEOUT_MS }, (err, stdout) => {
+      let email: string | null = null;
+      try {
+        if (existsSync(tmpLog)) {
+          email = extractEmailFromLogText(readFileSync(tmpLog, "utf8"));
+          unlinkSync(tmpLog);
+        }
+      } catch {}
       if (err) {
-        resolve(null);
+        resolve({ buckets: null, email });
         return;
       }
       const parsed = parseAgyUsageTsv(String(stdout || ""));
-      resolve(parsed.length > 0 ? parsed : null);
+      resolve({ buckets: parsed.length > 0 ? parsed : null, email });
     });
   });
 }
@@ -323,17 +343,19 @@ export async function readHostAntigravityPoolUsage(options?: {
   const agyBin = findAgyBinary(realHome);
   const signedIn = (raw.accounts ?? []).filter((a) => a.status === "signed_in");
   const liveQuotas = new Map<string, AgyPoolQuotaBucket[]>();
+  const detectedEmails = new Map<string, string>();
 
   if (agyBin && signedIn.length > 0) {
     await Promise.all(
       signedIn.map(async (acc) => {
-        const buckets = await probeAccountLiveUsage(agyBin, poolDir, realHome, acc);
-        if (buckets) liveQuotas.set(acc.id, buckets);
+        const result = await probeAccountLiveUsage(agyBin, poolDir, realHome, acc);
+        if (result.buckets) liveQuotas.set(acc.id, result.buckets);
+        if (result.email) detectedEmails.set(acc.id, result.email);
       }),
     );
   }
 
-  const normalized = normalizePoolStateToUsage(raw, liveQuotas);
+  const normalized = normalizePoolStateToUsage(raw, liveQuotas, detectedEmails);
   const value = {
     found: normalized.accounts.length > 0,
     hostPlatform: process.platform,
