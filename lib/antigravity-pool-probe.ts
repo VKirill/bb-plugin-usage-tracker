@@ -56,11 +56,24 @@ export const pooledAccountUsageSchema = z
     assignedThreads: z.number().int().nonnegative(),
     fiveHour: poolWindowSchema.nullable(),
     weekly: poolWindowSchema.nullable(),
+    extraTokens: poolWindowSchema.nullable().optional(),
   })
   .strict();
 
 export const usageTrackerHostContract = defineRpcContract({
   getAntigravityPoolUsage: {
+    input: z.object({ refresh: z.boolean().optional() }).strict(),
+    output: z
+      .object({
+        found: z.boolean(),
+        hostPlatform: z.string(),
+        accounts: z.array(pooledAccountUsageSchema),
+        windows: z.array(poolWindowSchema),
+      })
+      .strict(),
+    experimental_retryable: true,
+  },
+  getMusePoolUsage: {
     input: z.object({ refresh: z.boolean().optional() }).strict(),
     output: z
       .object({
