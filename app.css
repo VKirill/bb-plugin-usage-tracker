@@ -470,15 +470,19 @@
   font-variant-numeric: tabular-nums;
 }
 
-.usage-tracker-sidebar__account-group {
+.usage-tracker-sidebar__windows[data-pooled="true"] {
   display: flex;
   flex-direction: column;
-  gap: 0.5rem;
+}
+
+.usage-tracker-sidebar__account-group {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
 }
 
 .usage-tracker-sidebar__account-group +
   .usage-tracker-sidebar__account-group {
-  padding-top: 0.625rem;
   border-top: 1px solid var(--usage-sidebar-line);
 }
 
@@ -487,6 +491,38 @@
   align-items: center;
   justify-content: space-between;
   gap: 0.5rem;
+  padding: 0.45rem 0.625rem 0.35rem;
+  background: color-mix(in srgb, var(--usage-sidebar-hover) 55%, transparent);
+  border-bottom: 1px solid var(--usage-sidebar-line);
+}
+
+.usage-tracker-sidebar__account-windows {
+  display: grid;
+  min-width: 0;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.usage-tracker-sidebar__account-windows .usage-tracker-sidebar__window {
+  padding: 0.5rem 0.625rem;
+  border-top: 0;
+  border-left: 0;
+}
+
+.usage-tracker-sidebar__account-windows
+  .usage-tracker-sidebar__window:nth-child(2) {
+  border-left: 1px solid var(--usage-sidebar-line);
+}
+
+@container usage-details (max-width: 15rem) {
+  .usage-tracker-sidebar__account-windows {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .usage-tracker-sidebar__account-windows
+    .usage-tracker-sidebar__window:nth-child(2) {
+    border-top: 1px solid var(--usage-sidebar-line);
+    border-left: 0;
+  }
 }
 
 .usage-tracker-sidebar__account-email {
