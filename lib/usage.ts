@@ -16,7 +16,8 @@ export type RawProviderId =
   | "acp-cursor"
   | "acp-grok"
   | "acp-opencode"
-  | "acp-antigravity";
+  | "acp-antigravity"
+  | "antigravity-pool";
 export type ProviderStatus =
   | "ok"
   | "not_installed"
