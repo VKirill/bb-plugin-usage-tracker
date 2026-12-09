@@ -11,12 +11,16 @@ import {
 
 import {
   normalizeCompactLimitOption,
+  normalizeDisplayModeOption,
   SIDEBAR_PROVIDER_IDS,
   type CompactLimitOption,
+  type DisplayModeOption,
   type SidebarProviderId,
 } from "./preferences.ts";
 import { providerMark } from "./provider-marks.ts";
 import {
+  displayedBarPercent,
+  displayedWindowPercent,
   highestSidebarUsagePrimary,
   mergeLastKnownWindows,
   selectSidebarUsagePrimary,
@@ -30,6 +34,7 @@ const ROOT_ATTRIBUTE = "data-usage-tracker-sidebar";
 const CACHE_KEY = "bb:usage-tracker:sidebar:last-known";
 const PREFERENCES_CACHE_KEY = "bb:usage-tracker:sidebar:enabled-providers";
 const COMPACT_LIMIT_CACHE_KEY = "bb:usage-tracker:sidebar:compact-limit";
+const DISPLAY_MODE_CACHE_KEY = "bb:usage-tracker:sidebar:display-mode";
 const AUTO_REFRESH_MS = 5 * 60_000;
 const PREFERENCES_REFRESH_MS = 5_000;
 const SVG_NAMESPACE = "http://www.w3.org/2000/svg";
@@ -45,6 +50,7 @@ interface RpcEnvelope<T> {
 interface PreferencesResult {
   enabledProviderIds: SidebarProviderId[];
   compactLimit: CompactLimitOption;
+  displayMode?: DisplayModeOption;
 }
 
 interface ResetPrepareResult {
@@ -359,6 +365,25 @@ function cacheCompactLimit(compactLimit: CompactLimitOption): void {
   }
 }
 
+function readCachedDisplayMode(): DisplayModeOption {
+  try {
+    const value: unknown = JSON.parse(
+      localStorage.getItem(DISPLAY_MODE_CACHE_KEY) ?? "null",
+    );
+    return normalizeDisplayModeOption(value);
+  } catch {
+    return "Remaining";
+  }
+}
+
+function cacheDisplayMode(displayMode: DisplayModeOption): void {
+  try {
+    localStorage.setItem(DISPLAY_MODE_CACHE_KEY, JSON.stringify(displayMode));
+  } catch {
+    // Storage is an optimization. Preferences are still refreshed live.
+  }
+}
+
 function mergeSnapshot(
   current: UsageSnapshot,
   previous: UsageSnapshot | null,
@@ -374,11 +399,14 @@ function mergeSnapshot(
   };
 }
 
-function progressRail(window: UsageWindow | null): HTMLSpanElement {
+function progressRail(
+  window: UsageWindow | null,
+  displayMode: DisplayModeOption,
+): HTMLSpanElement {
   const rail = element("span", "usage-tracker-sidebar__rail");
   rail.dataset.level = usageLevel(window?.usedPercent ?? null);
   const fill = element("span", "usage-tracker-sidebar__fill");
-  fill.style.width = `${window?.barPercent ?? 0}%`;
+  fill.style.width = `${window === null ? 0 : displayedBarPercent(window, displayMode)}%`;
   if (window === null) rail.dataset.empty = "true";
   rail.append(fill);
   return rail;
@@ -387,6 +415,7 @@ function progressRail(window: UsageWindow | null): HTMLSpanElement {
 function detailWindowRow(
   label: string,
   window: UsageWindow | null,
+  displayMode: DisplayModeOption,
   subtitle?: string,
 ): HTMLDivElement {
   const row = element("div", "usage-tracker-sidebar__window");
@@ -397,10 +426,12 @@ function detailWindowRow(
     element(
       "strong",
       undefined,
-      window === null ? "—" : `${formatUsedPercent(window.usedPercent)}%`,
+      window === null
+        ? "—"
+        : `${formatUsedPercent(displayedWindowPercent(window, displayMode))}%`,
     ),
   );
-  row.append(heading, progressRail(window));
+  row.append(heading, progressRail(window, displayMode));
   row.append(
     element(
       "span",
@@ -527,6 +558,7 @@ function resetSection(
 
 function detailsCard(
   provider: ProviderUsage,
+  displayMode: DisplayModeOption,
   onClose: () => void,
   refresh: HTMLButtonElement,
   resetActions: ResetCardActions,
@@ -544,6 +576,7 @@ function detailsCard(
   const title = element("div");
   const hasPooledAccounts =
     Array.isArray(provider.accounts) && provider.accounts.length > 0;
+  const modeLabel = displayMode === "Remaining" ? "remaining" : "used";
   title.append(
     element("strong", undefined, provider.name),
     element(
@@ -551,8 +584,10 @@ function detailsCard(
       undefined,
       provider.status === "ok"
         ? hasPooledAccounts
-          ? `${provider.accounts!.length} accounts · averaged`
-          : "Subscription usage"
+          ? `${provider.accounts!.length} accounts · ${modeLabel}`
+          : displayMode === "Remaining"
+            ? "Subscription remaining"
+            : "Subscription usage"
         : providerStatusLabel(provider.status),
     ),
   );
@@ -597,21 +632,21 @@ function detailsCard(
               ? extra.label.replace(/^\d+%\s+used\s*\((.+)\)$/i, "$1")
               : "Extra token pool";
         pairGrid.append(
-          detailWindowRow("Weekly limit", acc.weekly),
-          detailWindowRow("Extra tokens", extra, extraSubtitle),
+          detailWindowRow("Weekly limit", acc.weekly, displayMode),
+          detailWindowRow("Extra tokens", extra, displayMode, extraSubtitle),
         );
       } else if (provider.id === "claudeCode" && acc.fiveHour === null && acc.extraTokens) {
         pairGrid.append(
-          detailWindowRow("Weekly limit", acc.weekly),
-          detailWindowRow(acc.extraTokens.label, acc.extraTokens),
+          detailWindowRow("Weekly limit", acc.weekly, displayMode),
+          detailWindowRow(acc.extraTokens.label, acc.extraTokens, displayMode),
         );
       } else {
         pairGrid.append(
-          detailWindowRow("5-hour limit", acc.fiveHour),
-          detailWindowRow("Weekly limit", acc.weekly),
+          detailWindowRow("5-hour limit", acc.fiveHour, displayMode),
+          detailWindowRow("Weekly limit", acc.weekly, displayMode),
         );
         if (provider.id === "claudeCode" && acc.extraTokens) {
-          pairGrid.append(detailWindowRow(acc.extraTokens.label, acc.extraTokens));
+          pairGrid.append(detailWindowRow(acc.extraTokens.label, acc.extraTokens, displayMode));
         }
       }
       group.append(accHeader, pairGrid);
@@ -623,7 +658,7 @@ function detailsCard(
       detailRows.some((row) => row.label === "5-hour limit"),
     );
     windows.append(
-      ...detailRows.map(({ label, window }) => detailWindowRow(label, window)),
+      ...detailRows.map(({ label, window }) => detailWindowRow(label, window, displayMode)),
     );
   }
   card.append(header, windows);
@@ -648,6 +683,7 @@ function detailsCard(
 function overviewCard(
   items: readonly SidebarUsageOverviewItem[],
   compactLimit: CompactLimitOption,
+  displayMode: DisplayModeOption,
   onClose: () => void,
   onSelect: (providerId: SidebarProviderId) => void,
   refresh: HTMLButtonElement,
@@ -698,6 +734,8 @@ function overviewCard(
         item.provider.name,
         compactLimit,
         item.selection,
+        false,
+        displayMode,
       ),
     );
 
@@ -712,9 +750,14 @@ function overviewCard(
     const reading = element(
       "span",
       "usage-tracker-sidebar__reading",
-      sidebarUsagePrimarySelectionSummary(item.selection),
+      sidebarUsagePrimarySelectionSummary(item.selection, displayMode),
     );
-    row.append(providerMark, name, progressRail(item.selection.window), reading);
+    row.append(
+      providerMark,
+      name,
+      progressRail(item.selection.window, displayMode),
+      reading,
+    );
     row.addEventListener("click", () => onSelect(providerId));
     list.append(row);
   }
@@ -740,6 +783,7 @@ export function mountSidebarUsageStrip(signal: AbortSignal): () => void {
   let currentSnapshot: UsageSnapshot | null = null;
   let enabledProviderIds = readCachedProviderIds();
   let compactLimit = readCachedCompactLimit();
+  let displayMode = readCachedDisplayMode();
   let selectedProviderId: SidebarProviderId | null = null;
   let isOverviewOpen = false;
   let isLoading = false;
@@ -987,6 +1031,7 @@ export function mountSidebarUsageStrip(signal: AbortSignal): () => void {
       content.push(
         detailsCard(
           providerFor(providerId),
+          displayMode,
           () => {
             selectedProviderId = null;
             resetConfirmation = null;
@@ -1011,6 +1056,7 @@ export function mountSidebarUsageStrip(signal: AbortSignal): () => void {
         overviewCard(
           items,
           compactLimit,
+          displayMode,
           () => {
             isOverviewOpen = false;
             requestedFocus = { kind: "summary" };
@@ -1039,7 +1085,7 @@ export function mountSidebarUsageStrip(signal: AbortSignal): () => void {
       const primarySummary =
         highest === null
           ? "—%"
-          : sidebarUsagePrimarySelectionSummary(highest.selection);
+          : sidebarUsagePrimarySelectionSummary(highest.selection, displayMode);
       const overviewIsVisible = isOverviewOpen && selectedProviderId === null;
       const action = overviewIsVisible ? "Close" : "Open";
       const accessibleText =
@@ -1096,6 +1142,7 @@ export function mountSidebarUsageStrip(signal: AbortSignal): () => void {
           compactLimit,
           primary,
           selectedProviderId === providerId,
+          displayMode,
         );
         const button = element("button", "usage-tracker-sidebar__provider");
         button.type = "button";
@@ -1113,13 +1160,13 @@ export function mountSidebarUsageStrip(signal: AbortSignal): () => void {
 
         const mark = element("span", "usage-tracker-sidebar__mark");
         mark.append(providerGlyph(providerId));
-        const primarySummary = sidebarUsagePrimarySelectionSummary(primary);
+        const primarySummary = sidebarUsagePrimarySelectionSummary(primary, displayMode);
         const reading = element(
           "span",
           "usage-tracker-sidebar__reading",
           isLoading && lastKnownSnapshot === null ? "…" : primarySummary,
         );
-        button.append(mark, progressRail(primary.window), reading);
+        button.append(mark, progressRail(primary.window, displayMode), reading);
         button.addEventListener("click", () => {
           if (isConsumingReset) return;
           isOverviewOpen = false;
@@ -1241,11 +1288,15 @@ export function mountSidebarUsageStrip(signal: AbortSignal): () => void {
       const nextCompactLimit = normalizeCompactLimitOption(
         payload.result.compactLimit,
       );
+      const nextDisplayMode = normalizeDisplayModeOption(
+        payload.result.displayMode,
+      );
       const newlyEnabled = nextProviderIds.some(
         (providerId) => !enabledProviderIds.includes(providerId),
       );
       const changed =
         nextCompactLimit !== compactLimit ||
+        nextDisplayMode !== displayMode ||
         nextProviderIds.length !== enabledProviderIds.length ||
         nextProviderIds.some(
           (providerId, index) => providerId !== enabledProviderIds[index],
@@ -1254,6 +1305,7 @@ export function mountSidebarUsageStrip(signal: AbortSignal): () => void {
 
       enabledProviderIds = nextProviderIds;
       compactLimit = nextCompactLimit;
+      displayMode = nextDisplayMode;
       if (enabledProviderIds.length <= 2) isOverviewOpen = false;
       if (
         selectedProviderId !== null &&
@@ -1269,6 +1321,7 @@ export function mountSidebarUsageStrip(signal: AbortSignal): () => void {
       }
       cacheProviderIds(enabledProviderIds);
       cacheCompactLimit(compactLimit);
+      cacheDisplayMode(displayMode);
       render();
       if (newlyEnabled) void load();
     } catch {

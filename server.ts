@@ -27,8 +27,10 @@ import {
 } from "./lib/usage.ts";
 import {
   COMPACT_LIMIT_OPTIONS,
+  DISPLAY_MODE_OPTIONS,
   enabledSidebarProviderIds,
   normalizeCompactLimitOption,
+  normalizeDisplayModeOption,
   SIDEBAR_PROVIDER_IDS,
 } from "./lib/preferences.ts";
 
@@ -112,6 +114,7 @@ export const usageRpcContract = defineRpcContract({
       .object({
         enabledProviderIds: z.array(z.enum(SIDEBAR_PROVIDER_IDS)),
         compactLimit: z.enum(COMPACT_LIMIT_OPTIONS),
+        displayMode: z.enum(DISPLAY_MODE_OPTIONS),
       })
       .strict(),
   },
@@ -208,6 +211,14 @@ export default function plugin(bb: BbPluginApi) {
       description: "Choose which limit the compact percentage and bar show.",
       options: [...COMPACT_LIMIT_OPTIONS],
       default: "Weekly",
+    },
+    displayMode: {
+      type: "select",
+      label: "Percentage display",
+      description:
+        "Show remaining quota (e.g. 18% left) or used quota (e.g. 82% used).",
+      options: [...DISPLAY_MODE_OPTIONS],
+      default: "Remaining",
     },
   });
 
@@ -360,6 +371,7 @@ export default function plugin(bb: BbPluginApi) {
       return {
         enabledProviderIds: enabledSidebarProviderIds(preferences),
         compactLimit: normalizeCompactLimitOption(preferences.compactLimit),
+        displayMode: normalizeDisplayModeOption(preferences.displayMode),
       };
     },
     async getUsage({ threadId, refresh }) {

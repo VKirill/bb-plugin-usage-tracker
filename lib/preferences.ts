@@ -8,14 +8,20 @@ export const SIDEBAR_PROVIDER_IDS = [
   "glm",
 ] as const;
 export const COMPACT_LIMIT_OPTIONS = ["Weekly", "Five-hour"] as const;
+export const DISPLAY_MODE_OPTIONS = ["Remaining", "Used"] as const;
 
 export type SidebarProviderId = (typeof SIDEBAR_PROVIDER_IDS)[number];
 export type CompactLimitOption = (typeof COMPACT_LIMIT_OPTIONS)[number];
+export type DisplayModeOption = (typeof DISPLAY_MODE_OPTIONS)[number];
 
 export function normalizeCompactLimitOption(
   value: unknown,
 ): CompactLimitOption {
   return COMPACT_LIMIT_OPTIONS.find((option) => option === value) ?? "Weekly";
+}
+
+export function normalizeDisplayModeOption(value: unknown): DisplayModeOption {
+  return DISPLAY_MODE_OPTIONS.find((option) => option === value) ?? "Remaining";
 }
 
 export interface UsageTrackerPreferences {
@@ -28,6 +34,7 @@ export interface UsageTrackerPreferences {
   enableMuse?: boolean;
   enableGlm?: boolean;
   compactLimit: CompactLimitOption;
+  displayMode?: DisplayModeOption;
 }
 
 type ProviderPreferenceKey = keyof Pick<

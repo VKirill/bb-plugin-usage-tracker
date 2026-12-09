@@ -6,7 +6,13 @@ import {
   normalizeClaudePoolStateToUsage,
   parseAnthropicUsageToBuckets,
 } from "../lib/claude-pool-probe.ts";
-import { sidebarUsageWindows } from "../lib/sidebar-usage.ts";
+import {
+  displayedBarPercent,
+  displayedWindowPercent,
+  sidebarUsagePrimarySelectionSummary,
+  sidebarUsageWindows,
+} from "../lib/sidebar-usage.ts";
+import { normalizeDisplayModeOption } from "../lib/preferences.ts";
 
 test("normalizes pooled Claude Code accounts with emails, next badge, weekly average, and scoped model", () => {
   const raw = {
@@ -85,4 +91,35 @@ test("parseAnthropicUsageToBuckets parses limits[] and computes keychain service
   assert.equal(buckets[0]?.usedPct, 12);
   assert.equal(buckets[1]?.window, "Weekly");
   assert.equal(buckets[2]?.group, "Fable");
+});
+
+test("Remaining display mode converts 82% used to 18% remaining and defaults to Remaining", () => {
+  assert.equal(normalizeDisplayModeOption(undefined), "Remaining");
+  assert.equal(normalizeDisplayModeOption("Used"), "Used");
+  assert.equal(normalizeDisplayModeOption("Remaining"), "Remaining");
+
+  const win = {
+    label: "Weekly limit",
+    usedPercent: 82,
+    barPercent: 82,
+    resetsAt: "2026-12-10T07:26:42.000Z",
+    cost: null,
+  };
+  assert.equal(displayedWindowPercent(win, "Remaining"), 18);
+  assert.equal(displayedBarPercent(win, "Remaining"), 18);
+  assert.equal(displayedWindowPercent(win, "Used"), 82);
+  assert.equal(
+    sidebarUsagePrimarySelectionSummary(
+      { window: win, actualKind: "Weekly", fallback: "none" },
+      "Remaining",
+    ),
+    "18%",
+  );
+  assert.equal(
+    sidebarUsagePrimarySelectionSummary(
+      { window: win, actualKind: "Weekly", fallback: "none" },
+      "Used",
+    ),
+    "82%",
+  );
 });
