@@ -11,6 +11,7 @@ import {
   pooledAccountUsageSchema,
   usageTrackerHostContract,
 } from "./lib/antigravity-pool-probe.ts";
+import { buildPooledClaudeProvider } from "./lib/claude-pool-probe.ts";
 import { getCachedGlmUsage } from "./lib/glm-probe.ts";
 import {
   buildMuseUnavailableProvider,
@@ -263,6 +264,52 @@ export default function plugin(bb: BbPluginApi) {
     return getCachedAntigravityUsage();
   }
 
+  async function loadClaudePoolUsage(refresh: boolean) {
+    try {
+      const hosts = await bb.sdk.hosts.list();
+      const connected = hosts.filter((h) => h.status === "connected");
+      const results = await Promise.all(
+        connected.map(async (h) => {
+          try {
+            const timeout = new Promise<null>((resolve) =>
+              setTimeout(() => resolve(null), 8000),
+            );
+            const res = await Promise.race([
+              hostClient.call(
+                "getClaudePoolUsage",
+                { ...(refresh ? { refresh: true } : {}) },
+                { hostId: h.id },
+              ),
+              timeout,
+            ]);
+            return res && res.found && res.accounts.length > 0 ? res : null;
+          } catch {
+            return null;
+          }
+        }),
+      );
+      const valid = results.filter((r): r is NonNullable<typeof r> => r !== null);
+      if (valid.length > 0) {
+        valid.sort((a, b) => {
+          if (b.accounts.length !== a.accounts.length) {
+            return b.accounts.length - a.accounts.length;
+          }
+          const aWithQuota = a.accounts.filter((acc) => acc.weekly !== null || acc.fiveHour !== null).length;
+          const bWithQuota = b.accounts.filter((acc) => acc.weekly !== null || acc.fiveHour !== null).length;
+          if (bWithQuota !== aWithQuota) return bWithQuota - aWithQuota;
+          return (b.hostPlatform === "darwin" ? 1 : 0) - (a.hostPlatform === "darwin" ? 1 : 0);
+        });
+        const best = valid[0]!;
+        if (best.accounts.length >= 2) {
+          return buildPooledClaudeProvider(best.accounts, best.windows);
+        }
+      }
+    } catch {
+      // Fall back to BB's built-in single-account Claude Code usage.
+    }
+    return null;
+  }
+
   async function loadMuseUsage(refresh: boolean) {
     try {
       const hosts = await bb.sdk.hosts.list();
@@ -326,7 +373,10 @@ export default function plugin(bb: BbPluginApi) {
           provider.id !== "muse" &&
           provider.id !== "glm",
       );
-      const [antigravityProvider, museProvider] = await Promise.all([
+      const [claudePoolProvider, antigravityProvider, museProvider] = await Promise.all([
+        preferences.enableClaudeCode
+          ? loadClaudePoolUsage(Boolean(refresh))
+          : Promise.resolve(null),
         preferences.enableAntigravity
           ? loadAntigravityUsage(Boolean(refresh))
           : Promise.resolve(null),
@@ -334,8 +384,13 @@ export default function plugin(bb: BbPluginApi) {
           ? loadMuseUsage(Boolean(refresh))
           : Promise.resolve(null),
       ]);
+      const baseProviders = claudePoolProvider
+        ? withoutProbed.map((p) => (p.id === "claudeCode" ? claudePoolProvider : p))
+        : withoutProbed;
+      const hasClaudeInBase = baseProviders.some((p) => p.id === "claudeCode");
       const providers = [
-        ...withoutProbed,
+        ...baseProviders,
+        ...(claudePoolProvider && !hasClaudeInBase ? [claudePoolProvider] : []),
         ...(antigravityProvider ? [antigravityProvider] : []),
         ...(museProvider ? [museProvider] : []),
         ...(preferences.enableGlm ? [getCachedGlmUsage()] : []),

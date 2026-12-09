@@ -85,6 +85,18 @@ export const usageTrackerHostContract = defineRpcContract({
       .strict(),
     experimental_retryable: true,
   },
+  getClaudePoolUsage: {
+    input: z.object({ refresh: z.boolean().optional() }).strict(),
+    output: z
+      .object({
+        found: z.boolean(),
+        hostPlatform: z.string(),
+        accounts: z.array(pooledAccountUsageSchema),
+        windows: z.array(poolWindowSchema),
+      })
+      .strict(),
+    experimental_retryable: true,
+  },
 });
 
 const EXEC_TIMEOUT_MS = 12_000;
