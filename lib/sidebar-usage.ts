@@ -3,7 +3,7 @@ import {
   type ProviderUsage,
   type UsageWindow,
 } from "./usage.ts";
-import type { CompactLimitOption } from "./preferences.ts";
+import type { CompactLimitOption, DisplayModeOption } from "./preferences.ts";
 
 export interface SidebarUsageWindows {
   fiveHour: UsageWindow | null;
@@ -252,12 +252,33 @@ export function selectSidebarUsagePrimary(
   return { window: null, actualKind: null, fallback: "unavailable" };
 }
 
+export function displayedWindowPercent(
+  window: Pick<UsageWindow, "usedPercent">,
+  displayMode: DisplayModeOption = "Used",
+): number {
+  if (displayMode === "Remaining") {
+    return Math.min(100, Math.max(0, 100 - window.usedPercent));
+  }
+  return window.usedPercent;
+}
+
+export function displayedBarPercent(
+  window: Pick<UsageWindow, "barPercent">,
+  displayMode: DisplayModeOption = "Used",
+): number {
+  if (displayMode === "Remaining") {
+    return Math.min(100, Math.max(0, 100 - window.barPercent));
+  }
+  return window.barPercent;
+}
+
 export function sidebarUsagePrimarySelectionSummary(
   selection: SidebarUsagePrimarySelection,
+  displayMode: DisplayModeOption = "Used",
 ): string {
   return selection.window === null
     ? "—%"
-    : `${formatUsedPercent(selection.window.usedPercent)}%`;
+    : `${formatUsedPercent(displayedWindowPercent(selection.window, displayMode))}%`;
 }
 
 export function sidebarUsagePrimaryAccessibleText(
@@ -265,6 +286,7 @@ export function sidebarUsagePrimaryAccessibleText(
   compactLimit: CompactLimitOption,
   selection: SidebarUsagePrimarySelection,
   expanded = false,
+  displayMode: DisplayModeOption = "Used",
 ): string {
   const prefix = `${providerName} compact usage: ${compactLimit} configured`;
   const action = `${expanded ? "Close" : "Open"} ${providerName} usage details.`;
@@ -272,7 +294,8 @@ export function sidebarUsagePrimaryAccessibleText(
     return `${prefix}; no usage window is available. ${action}`;
   }
 
-  const actual = `${selection.actualKind} ${sidebarUsagePrimarySelectionSummary(selection)}`;
+  const modeSuffix = displayMode === "Remaining" ? " left" : "";
+  const actual = `${selection.actualKind} ${sidebarUsagePrimarySelectionSummary(selection, displayMode)}${modeSuffix}`;
   switch (selection.fallback) {
     case "none":
       return `${prefix}; showing ${actual}. ${action}`;

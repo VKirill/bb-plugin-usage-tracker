@@ -1,6 +1,6 @@
 {
   "name": "bb-plugin-usage-tracker",
-  "version": "0.3.4",
+  "version": "0.3.5",
   "private": true,
   "description": "Compact Codex, Claude, Cursor, Grok, OpenCode, Antigravity, Muse, and GLM usage limits in bb's sidebar footer.",
   "license": "MIT",
