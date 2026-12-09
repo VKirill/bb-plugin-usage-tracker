@@ -3,6 +3,7 @@ import {
   readHostAntigravityPoolUsage,
   usageTrackerHostContract,
 } from "./lib/antigravity-pool-probe.ts";
+import { readHostClaudePoolUsage } from "./lib/claude-pool-probe.ts";
 import { readHostMusePoolUsage } from "./lib/muse-pool-probe.ts";
 
 export default experimental_defineHostEntry({
@@ -12,5 +13,7 @@ export default experimental_defineHostEntry({
       readHostAntigravityPoolUsage({ refresh: Boolean(refresh) }),
     getMusePoolUsage: ({ refresh }) =>
       readHostMusePoolUsage({ refresh: Boolean(refresh) }),
+    getClaudePoolUsage: ({ refresh }) =>
+      readHostClaudePoolUsage({ refresh: Boolean(refresh) }),
   },
 });

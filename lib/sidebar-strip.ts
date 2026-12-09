@@ -600,11 +600,19 @@ function detailsCard(
           detailWindowRow("Weekly limit", acc.weekly),
           detailWindowRow("Extra tokens", extra, extraSubtitle),
         );
+      } else if (provider.id === "claudeCode" && acc.fiveHour === null && acc.extraTokens) {
+        pairGrid.append(
+          detailWindowRow("Weekly limit", acc.weekly),
+          detailWindowRow(acc.extraTokens.label, acc.extraTokens),
+        );
       } else {
         pairGrid.append(
           detailWindowRow("5-hour limit", acc.fiveHour),
           detailWindowRow("Weekly limit", acc.weekly),
         );
+        if (provider.id === "claudeCode" && acc.extraTokens) {
+          pairGrid.append(detailWindowRow(acc.extraTokens.label, acc.extraTokens));
+        }
       }
       group.append(accHeader, pairGrid);
       windows.append(group);
